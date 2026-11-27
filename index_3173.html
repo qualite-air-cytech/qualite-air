@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qualité de l'air – en direct</title>
+<style>
+  :root{
+    --fond:#eef1f5; --carte:#ffffff; --texte:#18202b; --doux:#667180; --bord:#e1e6ec; --grille:#eef1f4;
+    --bon:#1f9d55; --moyen:#e07b00; --mauvais:#d62828; --froid:#2f80ed; --neutre:#8a94a3;
+    --ombre:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --fond:#0f141a; --carte:#18202a; --texte:#e9eef3; --doux:#98a3b0; --bord:#27313c; --grille:#212a35;
+           --ombre:none; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fond);color:var(--texte);
+       font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4;-webkit-font-smoothing:antialiased}
+  main{max-width:760px;margin:0 auto;padding:22px 16px 40px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+  header h1{font-size:1.4rem;margin:0;letter-spacing:-.01em}
+  header p{margin:3px 0 0;color:var(--doux);font-size:.88rem}
+  .etat{display:flex;align-items:center;gap:7px;font-size:.85rem;color:var(--doux);
+        background:var(--carte);border:1px solid var(--bord);border-radius:999px;padding:6px 12px}
+  .point{width:9px;height:9px;border-radius:50%;background:var(--neutre)}
+  .point.ok{background:var(--bon);box-shadow:0 0 0 4px color-mix(in srgb,var(--bon) 20%,transparent)}
+  .point.ko{background:var(--mauvais)}
+
+  .synthese{margin:18px 0 14px;border-radius:18px;padding:18px 20px;color:#fff;background:var(--neutre);
+            display:flex;align-items:center;gap:16px;box-shadow:var(--ombre)}
+  .synthese.bon{background:linear-gradient(135deg,#1f9d55,#2bb673)}
+  .synthese.moyen{background:linear-gradient(135deg,#d06a00,#f0a020)}
+  .synthese.mauvais{background:linear-gradient(135deg,#b71c1c,#e53935)}
+  .synthese .rond{flex:none;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.22);
+                  display:grid;place-items:center;font-size:1.6rem;font-weight:800}
+  .synthese h2{margin:0;font-size:1.25rem}
+  .synthese p{margin:3px 0 0;font-size:.92rem;opacity:.95}
+
+  .grille{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:640px){ .grille{grid-template-columns:1fr} }
+  .carte{background:var(--carte);border:1px solid var(--bord);border-radius:16px;padding:14px 14px 10px;box-shadow:var(--ombre);
+         position:relative;overflow:hidden}
+  .carte::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:var(--neutre)}
+  .carte.bon::before{background:var(--bon)} .carte.moyen::before{background:var(--moyen)}
+  .carte.mauvais::before{background:var(--mauvais)} .carte.froid::before{background:var(--froid)}
+  .nom{font-size:.85rem;color:var(--doux);display:flex;justify-content:space-between;align-items:center}
+  .badge{font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--grille);color:var(--doux)}
+  .bon .badge{background:color-mix(in srgb,var(--bon) 15%,transparent);color:var(--bon)}
+  .moyen .badge{background:color-mix(in srgb,var(--moyen) 15%,transparent);color:var(--moyen)}
+  .mauvais .badge{background:color-mix(in srgb,var(--mauvais) 15%,transparent);color:var(--mauvais)}
+  .froid .badge{background:color-mix(in srgb,var(--froid) 15%,transparent);color:var(--froid)}
+  .valeur{font-size:2.5rem;font-weight:750;margin:4px 0 0;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .valeur small{font-size:1rem;font-weight:500;color:var(--doux);margin-left:3px}
+  .plage{font-size:.78rem;color:var(--doux);margin-bottom:6px}
+  .tendance{font-size:.78rem;font-weight:600;color:var(--doux);margin-left:6px}
+  svg.courbe{width:100%;height:70px;display:block}
+  .axe{display:flex;justify-content:space-between;font-size:.7rem;color:var(--doux);margin-top:2px}
+
+  .infos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+  @media (max-width:640px){ .infos{grid-template-columns:1fr 1fr 1fr} }
+  .info{background:var(--carte);border:1px solid var(--bord);border-radius:14px;padding:10px 12px}
+  .info .v{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .info .n{font-size:.75rem;color:var(--doux)}
+
+  .avenir{margin-top:12px;border:1px dashed var(--bord);border-radius:14px;padding:10px 14px;color:var(--doux);font-size:.85rem;
+          display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .avenir span{border:1px solid var(--bord);border-radius:999px;padding:2px 10px;font-size:.78rem}
+
+  .alerte{display:none;background:var(--mauvais);color:#fff;border-radius:14px;padding:12px 14px;margin-top:12px;font-weight:600}
+  .bouton{display:block;text-align:center;margin:18px 0 10px;padding:14px;border-radius:14px;
+          background:#229ED9;color:#fff;text-decoration:none;font-weight:600}
+  footer{color:var(--doux);font-size:.78rem;margin-top:18px}
+  footer a{color:inherit}
+  .export{background:var(--carte);border:1px solid var(--bord);border-radius:16px;padding:14px;box-shadow:var(--ombre)}
+  .export h2{font-size:1rem;margin:0 0 4px}
+  .export p{margin:0 0 10px;font-size:.85rem;color:var(--doux)}
+  .export .ligne{display:flex;gap:8px;flex-wrap:wrap}
+  .export select{flex:1;min-width:150px;padding:11px;border-radius:10px;border:1px solid var(--bord);background:var(--fond);color:var(--texte);font-size:.95rem}
+  .export button{padding:11px 16px;border:0;border-radius:10px;background:#1D6F42;color:#fff;font-weight:600;font-size:.95rem;cursor:pointer}
+  .export button:disabled{opacity:.6;cursor:wait}
+  #etatExport{margin-top:8px;font-size:.85rem;color:var(--doux);min-height:1em}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Qualité de l'air intérieur</h1>
+      <p id="lieu">Analyseur ESP32 – Projet M1 BIEE, CY Tech</p>
+    </div>
+    <div class="etat"><span class="point" id="point"></span><span id="maj">Chargement…</span></div>
+  </header>
+
+  <section class="synthese" id="synthese">
+    <div class="rond" id="synIcone">…</div>
+    <div><h2 id="synTitre">Lecture des mesures…</h2><p id="synTexte"></p></div>
+  </section>
+
+  <section class="grille" id="grille"></section>
+  <div class="alerte" id="alerteCO"></div>
+
+  <section class="infos">
+    <div class="info"><div class="v" id="i-rosee">–</div><div class="n">Point de rosée</div></div>
+    <div class="info"><div class="v" id="i-abs">–</div><div class="n">Humidité absolue</div></div>
+    <div class="info"><div class="v" id="i-confort">–</div><div class="n">Confort T / HR</div></div>
+  </section>
+
+  <div class="avenir">Capteurs à venir : <span>CO₂</span><span>COV</span><span>Particules fines</span></div>
+
+  <a class="bouton" id="lienTelegram" href="#" target="_blank" rel="noopener">Recevoir les alertes sur Telegram</a>
+
+  <section class="export">
+    <h2>Exporter vers Excel</h2>
+    <p>Fichier .xlsx avec toutes les mesures, les courbes déjà tracées, le confort thermique sur le diagramme de l'air humide et un bilan jour par jour.</p>
+    <div class="ligne">
+      <select id="periode">
+        <option value="1">Dernières 24 heures</option>
+        <option value="7">7 derniers jours (moyenne 10 min)</option>
+        <option value="30">30 derniers jours (moyenne 1 h)</option>
+        <option value="0">Tout (8 000 dernières mesures)</option>
+      </select>
+      <button id="btnExport" type="button">Télécharger</button>
+    </div>
+    <div id="etatExport"></div>
+  </section>
+
+  <footer>
+    Seuils identiques à ceux de l'analyseur : température 18–26 °C · humidité 30–70 % · CO attention 50 ppm, danger 200 ppm.<br>
+    Courbes : dernière heure. Données : <a id="lienTS" href="#" target="_blank" rel="noopener">ThingSpeak</a> · mise à jour toutes les 20 s.
+    <span id="demo"></span>
+  </footer>
+</main>
+
+<script>
+// ======================= À COMPLÉTER =======================
+const CANAL_THINGSPEAK = "3564755";          // numéro du canal ThingSpeak (vide = mode démonstration)
+const CLE_LECTURE      = "";                 // Read API Key (laisser vide si le canal est public)
+const LIEN_TELEGRAM    = "https://t.me/qualite_air_cytech";
+const NOM_DU_LIEU      = "Analyseur ESP32 – Projet M1 BIEE, CY Tech";
+// ===========================================================
+
+// Les 3 capteurs installés. Champs ThingSpeak : 2 = température, 3 = humidité, 8 = CO.
+// type "plage" : bon entre bas et haut ; type "max" : attention puis danger.
+const GRANDEURS = [
+  {id:"t",  nom:"Température", champ:2, unite:"°C",  dec:1, type:"plage", bas:18, haut:26, echelle:[10,35]},
+  {id:"hr", nom:"Humidité",    champ:3, unite:"%",   dec:0, type:"plage", bas:30, haut:70, echelle:[0,100]},
+  {id:"co", nom:"Monoxyde de carbone", champ:8, unite:"ppm", dec:0, type:"max", att:50, danger:200, echelle:[0,250]},
+];
+
+document.getElementById("lieu").textContent = NOM_DU_LIEU;
+document.getElementById("lienTelegram").href = LIEN_TELEGRAM;
+document.getElementById("lienTS").href = CANAL_THINGSPEAK
+  ? "https://thingspeak.mathworks.com/channels/" + CANAL_THINGSPEAK : "https://thingspeak.mathworks.com";
+
+const grille = document.getElementById("grille");
+GRANDEURS.forEach(g => {
+  const plage = g.type == "plage" ? `Confortable : ${g.bas} à ${g.haut} ${g.unite}` : `Attention ≥ ${g.att} · danger ≥ ${g.danger} ${g.unite}`;
+  grille.insertAdjacentHTML("beforeend",
+    `<div class="carte" id="c-${g.id}">
+       <div class="nom"><span>${g.nom}</span><span class="badge" id="b-${g.id}">–</span></div>
+       <div class="valeur"><span id="v-${g.id}">–</span><small>${g.unite}</small><span class="tendance" id="d-${g.id}"></span></div>
+       <div class="plage">${plage}</div>
+       <svg class="courbe" id="s-${g.id}" viewBox="0 0 100 60" preserveAspectRatio="none"></svg>
+       <div class="axe"><span id="a0-${g.id}">–</span><span>maintenant</span></div>
+     </div>`);
+});
+
+// Niveau d'une valeur : classe CSS + texte du badge
+function niveau(v, g){
+  if (v == null || isNaN(v)) return ["", "–"];
+  if (g.type == "max") return v >= g.danger ? ["mauvais","Danger"] : v >= g.att ? ["moyen","Attention"] : ["bon","Normal"];
+  if (v < g.bas)  return [g.id == "t" ? "froid" : "moyen", g.id == "t" ? "Trop froid" : "Trop sec"];
+  if (v > g.haut) return [g.id == "t" ? "moyen" : "mauvais", g.id == "t" ? "Trop chaud" : "Trop humide"];
+  return ["bon", "Confortable"];
+}
+const COULEUR = {bon:"var(--bon)", moyen:"var(--moyen)", mauvais:"var(--mauvais)", froid:"var(--froid)", "":"var(--neutre)"};
+
+function courbe(svg, valeurs, g){
+  const pts = valeurs.filter(v => v != null && !isNaN(v));
+  if (pts.length < 2){ svg.innerHTML = ""; return; }
+  const lims = g.type == "plage" ? [g.bas, g.haut] : [g.att];
+  let min = Math.min(...pts), max = Math.max(...pts);
+  const marge = Math.max((max - min) * 0.25, g.type == "max" ? 5 : 1);
+  min -= marge; max += marge;
+  if (g.type == "max") min = Math.max(0, min);
+  const x = i => (i / (valeurs.length - 1)) * 100;
+  const y = v => 56 - ((v - min) / (max - min || 1)) * 52;
+  let d = "", premier = true, dx = 0;
+  valeurs.forEach((v, i) => { if (v == null || isNaN(v)) return;
+    d += (premier ? "M" : "L") + x(i).toFixed(2) + " " + y(v).toFixed(2) + " "; if (premier) dx = x(i); premier = false; });
+  const fin = x(valeurs.length - 1);
+  const [cls] = niveau(pts[pts.length - 1], g), c = COULEUR[cls];
+  // bande de confort (plage) ou ligne d'attention (max), visible seulement si elle tombe dans l'échelle
+  let fondHtml = "";
+  if (g.type == "plage"){
+    const y1 = Math.max(4, Math.min(56, y(g.haut))), y2 = Math.max(4, Math.min(56, y(g.bas)));
+    if (y2 > y1) fondHtml = `<rect x="0" width="100" y="${y1}" height="${y2 - y1}" fill="var(--bon)" opacity=".08"/>`;
+  } else if (g.att <= max){
+    fondHtml = `<line x1="0" x2="100" y1="${y(g.att)}" y2="${y(g.att)}" stroke="var(--moyen)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity=".8"/>`;
+  }
+  svg.innerHTML = `<defs><linearGradient id="gr-${g.id}" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="${c}" stop-opacity=".28"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>`
+    + fondHtml
+    + `<path d="${d} L${fin} 60 L${dx} 60 Z" fill="url(#gr-${g.id})"/>`
+    + `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
+}
+
+function dernier(feeds, champ){
+  for (let i = feeds.length - 1; i >= 0; i--){ const v = parseFloat(feeds[i]["field" + champ]); if (!isNaN(v)) return v; }
+  return null;
+}
+// Valeur d'il y a environ 10 minutes, pour la flèche de tendance
+function ilYa(feeds, champ, minutes){
+  const lim = new Date(feeds[feeds.length - 1].created_at) - minutes * 60000;
+  for (let i = feeds.length - 1; i >= 0; i--){
+    if (new Date(feeds[i].created_at) <= lim){ const v = parseFloat(feeds[i]["field" + champ]); if (!isNaN(v)) return v; }
+  }
+  return null;
+}
+
+// Point de rosée (Magnus) et humidité absolue
+function rosee(T, hr){ const a = 17.62, b = 243.12, g = Math.log(hr / 100) + a * T / (b + T); return b * g / (a - g); }
+function humAbsolue(T, hr){ return 216.7 * (hr / 100 * 6.112 * Math.exp(17.62 * T / (243.12 + T))) / (273.15 + T); }
+
+function synthese(niv){
+  const el = document.getElementById("synthese");
+  const pire = niv.includes("mauvais") ? "mauvais" : (niv.includes("moyen") || niv.includes("froid")) ? "moyen" : niv.every(n => n == "bon") ? "bon" : "";
+  el.className = "synthese " + pire;
+  const [ico, titre, txt] = {
+    bon:["✓", "Air sain", "Température, humidité et CO sont dans les bonnes plages."],
+    moyen:["!", "À surveiller", "Une valeur sort de la plage de confort : voir la carte en orange."],
+    mauvais:["⚠", "Aérez la pièce", "Une valeur dépasse le seuil d'alerte."],
+    "":["…", "En attente des mesures", "Le capteur de CO est peut-être en préchauffage."],
+  }[pire];
+  document.getElementById("synIcone").textContent = ico;
+  document.getElementById("synTitre").textContent = titre;
+  document.getElementById("synTexte").textContent = txt;
+}
+
+function afficher(feeds){
+  if (!feeds.length){ document.getElementById("maj").textContent = "Aucune donnée reçue pour l'instant."; return; }
+  const niv = [];
+  GRANDEURS.forEach(g => {
+    const v = dernier(feeds, g.champ), [cls, txt] = niveau(v, g);
+    niv.push(cls);
+    document.getElementById("v-" + g.id).textContent = v == null ? "–" : v.toFixed(g.dec).replace(".", ",");
+    document.getElementById("b-" + g.id).textContent = txt;
+    document.getElementById("c-" + g.id).className = "carte " + cls;
+    const avant = ilYa(feeds, g.champ, 10), seuil = g.id == "t" ? 0.3 : g.id == "hr" ? 2 : 3;
+    document.getElementById("d-" + g.id).textContent =
+      v == null || avant == null ? "" : v - avant > seuil ? "↗" : avant - v > seuil ? "↘" : "→";
+    courbe(document.getElementById("s-" + g.id), feeds.map(f => parseFloat(f["field" + g.champ])), g);
+    document.getElementById("a0-" + g.id).textContent =
+      new Date(feeds[0].created_at).toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
+  });
+  synthese(niv);
+
+  const T = dernier(feeds, 2), hr = dernier(feeds, 3);
+  if (T != null && hr != null && hr > 0){
+    document.getElementById("i-rosee").textContent = rosee(T, hr).toFixed(1).replace(".", ",") + " °C";
+    document.getElementById("i-abs").textContent = humAbsolue(T, hr).toFixed(1).replace(".", ",") + " g/m³";
+    document.getElementById("i-confort").textContent = (T >= 18 && T <= 26 && hr >= 30 && hr <= 70) ? "Confortable" : "Hors zone";
+  }
+
+  const co = dernier(feeds, 8), alerte = document.getElementById("alerteCO");
+  if (co != null && co >= 200){ alerte.style.display = "block"; alerte.textContent = `Monoxyde de carbone dangereux (${Math.round(co)} ppm) : ouvrez les fenêtres et quittez la pièce.`; }
+  else alerte.style.display = "none";
+
+  const t = new Date(feeds[feeds.length - 1].created_at), age = (Date.now() - t) / 1000;
+  const enLigne = age < 180;
+  document.getElementById("point").className = "point " + (enLigne ? "ok" : "ko");
+  document.getElementById("maj").textContent = (enLigne ? "En direct · " : "Hors ligne · dernière mesure ") +
+    t.toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
+}
+
+// Mode démonstration : données simulées tant que le canal n'est pas renseigné
+let demo = [];
+function genererDemo(){
+  const n = demo.length, t = Date.now() - (180 - n) * 20000;
+  demo.push({created_at:new Date(t).toISOString(),
+    field2:21.5 + 0.8 * Math.sin(n / 30) + Math.random() * 0.2,
+    field3:52 + 10 * Math.max(0, Math.sin(n / 45)) + Math.random() * 1.5,
+    field8:4 + 3 * Math.max(0, Math.sin(n / 20)) + Math.random()});
+  if (demo.length > 180) demo.shift();
+}
+
+async function charger(){
+  if (!CANAL_THINGSPEAK){ genererDemo(); afficher(demo); return; }
+  try{
+    const url = `https://api.thingspeak.com/channels/${CANAL_THINGSPEAK}/feeds.json?results=180` + (CLE_LECTURE ? `&api_key=${CLE_LECTURE}` : "");
+    const r = await fetch(url, {cache:"no-store"});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    afficher(j.feeds || []);
+  } catch(e){
+    document.getElementById("point").className = "point ko";
+    document.getElementById("maj").textContent = "ThingSpeak injoignable";
+  }
+}
+
+if (!CANAL_THINGSPEAK){
+  document.getElementById("demo").textContent = " · Mode démonstration : valeurs simulées.";
+  for (let i = 0; i < 179; i++) genererDemo();
+}
+charger();
+setInterval(charger, CANAL_THINGSPEAK ? 20000 : 2000);
+
+// ===================== EXPORT EXCEL (.xlsx avec courbes) =====================
+// Fichier construit dans le navigateur, sans bibliothèque externe :
+// onglet « Mesures » (tableau) + onglet « Courbes » (graphiques Excel natifs).
+
+const COLONNES = [
+  {titre:"CO2 (ppm)",          champ:1, dec:0},
+  {titre:"Température (°C)",   champ:2, dec:1},
+  {titre:"Humidité (%)",       champ:3, dec:0},
+  {titre:"COV (indice)",       champ:4, dec:0},
+  {titre:"PM1 (µg/m³)",        champ:5, dec:0},
+  {titre:"PM2,5 (µg/m³)",      champ:6, dec:0},
+  {titre:"PM10 (µg/m³)",       champ:7, dec:0},
+  {titre:"CO (ppm)",           champ:8, dec:0},
+];
+// Graphiques : titre, unité, colonnes (lettres) et couleurs
+const GRAPHIQUES = [
+  {titre:"CO2",                         unite:"ppm",        cols:["B"],           coul:["1F77B4"]},
+  {titre:"COV",                         unite:"indice",     cols:["E"],           coul:["7B3FBF"]},
+  {titre:"Particules fines",            unite:"µg/m³",      cols:["F","G","H"],   coul:["9AA5B1","E07B00","D62828"]},
+  {titre:"Monoxyde de carbone (CO)",    unite:"ppm",        cols:["I"],           coul:["C9A100"]},
+  {titre:"Température et humidité",     unite:"°C / %",     cols:["C","D"],       coul:["D62828","1F9D55"]},
+];
+
+const xmlEsc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+// Date JS -> numéro de série Excel (heure locale)
+const serieExcel = d => (d.getTime() - d.getTimezoneOffset() * 60000) / 86400000 + 25569;
+
+function feuilleMesures(feeds){
+  let lignes = `<row r="1">` + ["Date et heure", ...COLONNES.map(c => c.titre)]
+    .map((t, i) => `<c r="${String.fromCharCode(65 + i)}1" t="inlineStr" s="2"><is><t>${xmlEsc(t)}</t></is></c>`).join("") + `</row>`;
+  feeds.forEach((f, k) => {
+    const r = k + 2;
+    let cells = `<c r="A${r}" s="1"><v>${serieExcel(new Date(f.created_at)).toFixed(6)}</v></c>`;
+    COLONNES.forEach((c, i) => {
+      const v = parseFloat(f["field" + c.champ]);
+      if (!isNaN(v)) cells += `<c r="${String.fromCharCode(66 + i)}${r}"><v>${+v.toFixed(c.dec)}</v></c>`;
+    });
+    lignes += `<row r="${r}">${cells}</row>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols><col min="1" max="1" width="20" customWidth="1"/><col min="2" max="9" width="15" customWidth="1"/></cols>
+<sheetData>${lignes}</sheetData>
+</worksheet>`;
+}
+
+function feuilleCourbes(){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>
+<sheetData/>
+<drawing r:id="rId1"/>
+</worksheet>`;
+}
+
+function texteRiche(t, taille){
+  return `<c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="${taille}" b="1"/></a:pPr><a:r><a:rPr lang="fr-FR" sz="${taille}" b="1"/><a:t>${xmlEsc(t)}</a:t></a:r></a:p></c:rich></c:tx>`;
+}
+
+function graphique(g, n){
+  const series = g.cols.map((col, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>
+<c:tx><c:strRef><c:f>Mesures!$${col}$1</c:f></c:strRef></c:tx>
+<c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="${g.coul[i]}"/></a:solidFill></a:ln></c:spPr>
+<c:marker><c:symbol val="none"/></c:marker>
+<c:xVal><c:numRef><c:f>Mesures!$A$2:$A$${n + 1}</c:f></c:numRef></c:xVal>
+<c:yVal><c:numRef><c:f>Mesures!$${col}$2:$${col}$${n + 1}</c:f></c:numRef></c:yVal>
+<c:smooth val="0"/></c:ser>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<c:roundedCorners val="0"/>
+<c:chart>
+<c:title>${texteRiche(g.titre, 1400)}<c:overlay val="0"/></c:title>
+<c:autoTitleDeleted val="0"/>
+<c:plotArea><c:layout/>
+<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}<c:axId val="500001"/><c:axId val="500002"/></c:scatterChart>
+<c:valAx><c:axId val="500001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>
+<c:numFmt formatCode="dd/mm hh:mm" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>
+<c:crossAx val="500002"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/></c:valAx>
+<c:valAx><c:axId val="500002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>
+<c:title>${texteRiche(g.unite, 1000)}<c:overlay val="0"/></c:title>
+<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>
+<c:crossAx val="500001"/><c:crosses val="min"/><c:crossBetween val="midCat"/></c:valAx>
+</c:plotArea>
+<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>
+<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/>
+</c:chart>
+</c:chartSpace>`;
+}
+
+function dessin(){
+  // 2 graphiques par ligne, chacun 9 colonnes x 18 lignes
+  const ancres = GRAPHIQUES.map((g, i) => {
+    const c0 = (i % 2) * 10 + 1, r0 = Math.floor(i / 2) * 20 + 1;
+    return `<xdr:twoCellAnchor>
+<xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+<xdr:to><xdr:col>${c0 + 9}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0 + 18}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Graphique ${i + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic>
+</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${ancres}</xdr:wsDr>`;
+}
+
+
+// ============ CONFORT THERMIQUE : DIAGRAMME DE L'AIR HUMIDE ============
+// x = 622 · pv / (P − pv), pv = HR · psat(T), psat : formule de Magnus (Pa)
+const P_ATM = 101325;
+const CONF = {tMin:20, tMax:26, hrMin:30, hrMax:70, xMax:12};   // zone de confort
+const psat = T => 610.94 * Math.exp(17.625 * T / (T + 243.04));
+const humAbs = (T, hr) => { const pv = hr / 100 * psat(T); return 622 * pv / (P_ATM - pv); };
+function classeConfort(T, hr, x){
+  if (T < CONF.tMin) return "Trop froid";
+  if (T > CONF.tMax) return "Trop chaud";
+  if (hr < CONF.hrMin) return "Trop sec";
+  if (hr > CONF.hrMax || x > CONF.xMax) return "Trop humide";
+  return "Confort";
+}
+// Température où la courbe HR atteint x donné (dichotomie)
+function tPourX(hr, x){ let a = -10, b = 50; for (let i = 0; i < 60; i++){ const m = (a + b) / 2; humAbs(m, hr) < x ? a = m : b = m; } return (a + b) / 2; }
+// Contour de la zone de confort, dans le sens du tracé
+function polygoneConfort(){
+  const pts = [];
+  for (let T = CONF.tMin; T <= CONF.tMax + 1e-9; T += 0.5) pts.push([T, humAbs(T, CONF.hrMin)]);
+  const xHaut = Math.min(humAbs(CONF.tMax, CONF.hrMax), CONF.xMax);
+  pts.push([CONF.tMax, xHaut]);
+  const tCoin = Math.max(CONF.tMin, Math.min(CONF.tMax, tPourX(CONF.hrMax, CONF.xMax)));
+  if (humAbs(CONF.tMax, CONF.hrMax) > CONF.xMax) pts.push([tCoin, CONF.xMax]);
+  for (let T = Math.floor(tCoin * 2) / 2; T >= CONF.tMin - 1e-9; T -= 0.5) if (T < tCoin) pts.push([T, humAbs(T, CONF.hrMax)]);
+  if (pts[pts.length - 1][0] > CONF.tMin) pts.push([CONF.tMin, humAbs(CONF.tMin, CONF.hrMax)]);
+  pts.push(pts[0]);
+  return pts;
+}
+const COURBES_HR = [100, 70, 50, 30];
+const T_DIAG = []; for (let T = 10; T <= 35; T++) T_DIAG.push(T);
+
+// Lignes de mesures exploitables (T et HR présentes)
+function mesuresConfort(feeds){
+  return feeds.map(f => ({d: new Date(f.created_at), T: parseFloat(f.field2), hr: parseFloat(f.field3)}))
+              .filter(m => !isNaN(m.T) && !isNaN(m.hr));
+}
+
+function feuilleConfort(feeds){
+  const M = mesuresConfort(feeds);
+  const cell = (ref, v, st) => `<c r="${ref}"${st ? ` s="${st}"` : ""}><v>${v}</v></c>`;
+  const txt  = (ref, t, st) => `<c r="${ref}" t="inlineStr"${st ? ` s="${st}"` : ""}><is><t>${xmlEsc(t)}</t></is></c>`;
+  const frm  = (ref, f, v, st) => `<c r="${ref}"${st ? ` s="${st}"` : ""}><f>${xmlEsc(f)}</f><v>${v}</v></c>`;
+  const frmT = (ref, f, v) => `<c r="${ref}" t="str"><f>${xmlEsc(f)}</f><v>${xmlEsc(v)}</v></c>`;
+  const rows = {};
+  const add = (r, c) => (rows[r] = rows[r] || []).push(c);
+
+  ["Date et heure","Température (°C)","Humidité (%)","psat (Pa)","pv (Pa)","x (g/kg as)","Confort"]
+    .forEach((t, i) => add(1, txt(String.fromCharCode(65 + i) + "1", t, 2)));
+  const comptes = {"Confort":0,"Trop froid":0,"Trop chaud":0,"Trop sec":0,"Trop humide":0};
+  M.forEach((m, k) => {
+    const r = k + 2, ps = psat(m.T), pv = m.hr / 100 * ps, x = 622 * pv / (P_ATM - pv), cl = classeConfort(m.T, m.hr, x);
+    comptes[cl]++;
+    add(r, cell(`A${r}`, serieExcel(m.d).toFixed(6), 1));
+    add(r, cell(`B${r}`, +m.T.toFixed(1)));
+    add(r, cell(`C${r}`, +m.hr.toFixed(0)));
+    add(r, frm(`D${r}`, `610.94*EXP(17.625*B${r}/(B${r}+243.04))`, ps.toFixed(1), 3));
+    add(r, frm(`E${r}`, `C${r}/100*D${r}`, pv.toFixed(1), 3));
+    add(r, frm(`F${r}`, `622*E${r}/(${P_ATM}-E${r})`, x.toFixed(2), 4));
+    add(r, frmT(`G${r}`, `IF(B${r}<${CONF.tMin},"Trop froid",IF(B${r}>${CONF.tMax},"Trop chaud",IF(C${r}<${CONF.hrMin},"Trop sec",IF(OR(C${r}>${CONF.hrMax},F${r}>${CONF.xMax}),"Trop humide","Confort"))))`, cl));
+  });
+  const n = Math.max(M.length, 1), der = n + 1;
+
+  // Bilan (colonnes I-K)
+  add(1, txt("I1", "Bilan du confort thermique", 2)); add(1, txt("J1", "Mesures", 2)); add(1, txt("K1", "Part du temps", 2));
+  Object.keys(comptes).forEach((cl, i) => {
+    const r = i + 2;
+    add(r, txt(`I${r}`, cl));
+    add(r, frm(`J${r}`, `COUNTIF($G$2:$G$${der},I${r})`, comptes[cl]));
+    add(r, frm(`K${r}`, `IF(SUM($J$2:$J$6)=0,0,J${r}/SUM($J$2:$J$6))`, M.length ? (comptes[cl] / M.length).toFixed(4) : 0, 5));
+  });
+  add(8, txt("I8", `Zone de confort : ${CONF.tMin} à ${CONF.tMax} °C, ${CONF.hrMin} à ${CONF.hrMax} % HR, x ≤ ${CONF.xMax} g/kg`));
+  add(9, txt("I9", "x = 622·pv/(P − pv), pv = HR·psat(T), psat = 610,94·exp(17,625·T/(T+243,04)), P = 101 325 Pa"));
+
+  // Données du diagramme (colonnes V-Z : courbes HR ; AB-AC : zone de confort)
+  add(11, txt("V11", "T (°C)", 2));
+  COURBES_HR.forEach((h, j) => add(11, txt(String.fromCharCode(87 + j) + "11", `HR ${h} %`, 2)));
+  T_DIAG.forEach((T, k) => {
+    const r = 12 + k;
+    add(r, cell(`V${r}`, T));
+    COURBES_HR.forEach((h, j) => { const col = String.fromCharCode(87 + j);
+      add(r, frm(`${col}${r}`, `622*(${h}/100*610.94*EXP(17.625*$V${r}/($V${r}+243.04)))/(${P_ATM}-${h}/100*610.94*EXP(17.625*$V${r}/($V${r}+243.04)))`, humAbs(T, h).toFixed(2), 4)); });
+  });
+  add(11, txt("AB11", "Zone T (°C)", 2)); add(11, txt("AC11", "Zone x (g/kg)", 2));
+  polygoneConfort().forEach(([T, x], k) => { const r = 12 + k; add(r, cell(`AB${r}`, +T.toFixed(2))); add(r, cell(`AC${r}`, +x.toFixed(2))); });
+
+  const lignes = Object.keys(rows).map(Number).sort((a, b) => a - b).map(r => {
+    const cs = rows[r].sort((a, b) => { const ca = a.match(/r="([A-Z]+)/)[1], cb = b.match(/r="([A-Z]+)/)[1]; return ca.length - cb.length || (ca < cb ? -1 : 1); });
+    return `<row r="${r}">${cs.join("")}</row>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols><col min="1" max="1" width="20" customWidth="1"/><col min="2" max="7" width="14" customWidth="1"/><col min="9" max="9" width="26" customWidth="1"/><col min="10" max="11" width="13" customWidth="1"/><col min="22" max="29" width="11" customWidth="1"/></cols>
+<sheetData>${lignes}</sheetData>
+<drawing r:id="rId1"/>
+</worksheet>`;
+}
+
+function graphiqueConfort(feeds){
+  const n = Math.max(mesuresConfort(feeds).length, 1), nP = polygoneConfort().length, nT = T_DIAG.length;
+  const ser = (i, nom, xs, ys, ligne) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>
+<c:tx><c:v>${xmlEsc(nom)}</c:v></c:tx>${ligne}
+<c:xVal><c:numRef><c:f>Confort!${xs}</c:f></c:numRef></c:xVal>
+<c:yVal><c:numRef><c:f>Confort!${ys}</c:f></c:numRef></c:yVal><c:smooth val="0"/></c:ser>`;
+  const trait = (coul, w, tirets) => `<c:spPr><a:ln w="${w}"><a:solidFill><a:srgbClr val="${coul}"/></a:solidFill>${tirets ? '<a:prstDash val="dash"/>' : ""}</a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`;
+  const points = `<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="4"/><c:spPr><a:solidFill><a:srgbClr val="1F77B4"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`;
+  const coulHR = {100:"404040", 70:"8A8A8A", 50:"8A8A8A", 30:"8A8A8A"};
+  let series = ser(0, "Mesures", `$B$2:$B$${n + 1}`, `$F$2:$F$${n + 1}`, points);
+  series += ser(1, "Zone de confort", `$AB$12:$AB$${11 + nP}`, `$AC$12:$AC$${11 + nP}`, trait("1F9D55", 28575, false));
+  COURBES_HR.forEach((h, j) => { const col = String.fromCharCode(87 + j);
+    series += ser(2 + j, `HR ${h} %`, `$V$12:$V$${11 + nT}`, `$${col}$12:$${col}$${11 + nT}`, trait(coulHR[h], h == 100 ? 22225 : 12700, h != 100)); });
+  const axe = (id, cross, pos, titre, min, max, unit, grille) => `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/><c:max val="${max}"/><c:min val="${min}"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>${grille ? "<c:majorGridlines/>" : ""}
+<c:title>${texteRiche(titre, 1000)}<c:overlay val="0"/></c:title>
+<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>
+<c:crossAx val="${cross}"/><c:crosses val="min"/><c:crossBetween val="midCat"/><c:majorUnit val="${unit}"/></c:valAx>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<c:roundedCorners val="0"/>
+<c:chart>
+<c:title>${texteRiche("Confort thermique – diagramme de l'air humide (P = 101 325 Pa)", 1300)}<c:overlay val="0"/></c:title>
+<c:autoTitleDeleted val="0"/>
+<c:plotArea><c:layout/>
+<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}<c:axId val="600001"/><c:axId val="600002"/></c:scatterChart>
+${axe(600001, 600002, "b", "Température sèche (°C)", 10, 35, 5, true)}
+${axe(600002, 600001, "l", "Humidité absolue x (g/kg air sec)", 0, 25, 5, true)}
+</c:plotArea>
+<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>
+<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/>
+</c:chart>
+</c:chartSpace>`;
+}
+
+function dessinConfort(){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor>
+<xdr:from><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>10</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+<xdr:to><xdr:col>20</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>38</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Diagramme air humide"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId1"/></a:graphicData></a:graphic>
+</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`;
+}
+
+// ============ BILAN JOURNALIER ============
+// Une ligne par jour : nombre de mesures, T et HR min/moy/max, CO max,
+// part du temps en confort (même zone que la feuille « Confort »), point de rosée moyen.
+const pointRosee = (T, hr) => { const g = Math.log(hr / 100) + 17.625 * T / (243.04 + T); return 243.04 * g / (17.625 - g); };
+const cleJour = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function joursBilan(feeds){
+  const jours = new Map();
+  feeds.forEach(f => {
+    const d = new Date(f.created_at), k = cleJour(d);
+    if (!jours.has(k)) jours.set(k, {d: new Date(d.getFullYear(), d.getMonth(), d.getDate()), n:0, t:[], hr:[], co:[], conf:0, nc:0, rosee:[]});
+    const j = jours.get(k);
+    j.n++;
+    const T = parseFloat(f.field2), H = parseFloat(f.field3), C = parseFloat(f.field8);
+    if (!isNaN(T)) j.t.push(T);
+    if (!isNaN(H)) j.hr.push(H);
+    if (!isNaN(C)) j.co.push(C);
+    if (!isNaN(T) && !isNaN(H) && H > 0) {
+      j.nc++;
+      if (classeConfort(T, H, humAbs(T, H)) === "Confort") j.conf++;
+      j.rosee.push(pointRosee(T, H));
+    }
+  });
+  return [...jours.values()].sort((a, b) => a.d - b.d);
+}
+
+const moy = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const mini = a => a.length ? Math.min(...a) : null;
+const maxi = a => a.length ? Math.max(...a) : null;
+
+const COLS_BILAN = [
+  {t:"Jour", f:j => serieExcel(j.d), st:6},
+  {t:"Mesures", f:j => j.n},
+  {t:"T min (°C)", f:j => mini(j.t), st:3}, {t:"T moy (°C)", f:j => moy(j.t), st:3}, {t:"T max (°C)", f:j => maxi(j.t), st:3},
+  {t:"HR min (%)", f:j => mini(j.hr), st:3}, {t:"HR moy (%)", f:j => moy(j.hr), st:3}, {t:"HR max (%)", f:j => maxi(j.hr), st:3},
+  {t:"CO max (ppm)", f:j => maxi(j.co), st:3},
+  {t:"Temps en confort", f:j => j.nc ? j.conf / j.nc : null, st:5},
+  {t:"Point de rosée moy (°C)", f:j => moy(j.rosee), st:3},
+];
+
+function feuilleBilan(feeds){
+  const J = joursBilan(feeds);
+  const col = i => String.fromCharCode(65 + i);
+  let lignes = `<row r="1">` + COLS_BILAN.map((c, i) => `<c r="${col(i)}1" t="inlineStr" s="2"><is><t>${xmlEsc(c.t)}</t></is></c>`).join("") + `</row>`;
+  J.forEach((j, k) => {
+    const r = k + 2;
+    lignes += `<row r="${r}">` + COLS_BILAN.map((c, i) => {
+      const v = c.f(j);
+      return v == null || isNaN(v) ? "" : `<c r="${col(i)}${r}"${c.st ? ` s="${c.st}"` : ""}><v>${+(+v).toFixed(6)}</v></c>`;
+    }).join("") + `</row>`;
+  });
+  const fin = J.length + 3;
+  lignes += `<row r="${fin}"><c r="A${fin}" t="inlineStr"><is><t>${xmlEsc(`Confort : ${CONF.tMin} à ${CONF.tMax} °C, ${CONF.hrMin} à ${CONF.hrMax} % HR, x ≤ ${CONF.xMax} g/kg (comme la feuille « Confort »). Point de rosée : formule de Magnus.`)}</t></is></c></row>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="9" width="13" customWidth="1"/><col min="10" max="10" width="17" customWidth="1"/><col min="11" max="11" width="22" customWidth="1"/></cols>
+<sheetData>${lignes}</sheetData>
+<drawing r:id="rId1"/>
+</worksheet>`;
+}
+
+// 3 graphiques : température, humidité (min / moy / max) et part du temps en confort
+const GRAPHIQUES_BILAN = [
+  {titre:"Température par jour", unite:"°C", cols:["C","D","E"], coul:["5B9BD5","E15759","F28E2B"], fmt:"General"},
+  {titre:"Humidité par jour", unite:"%", cols:["F","G","H"], coul:["B07AA1","4E79A7","76B7B2"], fmt:"General"},
+  {titre:"Part du temps en confort", unite:"%", cols:["J"], coul:["59A14F"], fmt:"0%"},
+];
+
+function graphiqueBilan(g, nJours){
+  const der = Math.max(nJours, 1) + 1;
+  const series = g.cols.map((col, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>
+<c:tx><c:strRef><c:f>'Bilan journalier'!$${col}$1</c:f></c:strRef></c:tx>
+<c:spPr><a:ln w="22225"><a:solidFill><a:srgbClr val="${g.coul[i]}"/></a:solidFill></a:ln></c:spPr>
+<c:marker><c:symbol val="circle"/><c:size val="6"/><c:spPr><a:solidFill><a:srgbClr val="${g.coul[i]}"/></a:solidFill></c:spPr></c:marker>
+<c:xVal><c:numRef><c:f>'Bilan journalier'!$A$2:$A$${der}</c:f></c:numRef></c:xVal>
+<c:yVal><c:numRef><c:f>'Bilan journalier'!$${col}$2:$${col}$${der}</c:f></c:numRef></c:yVal>
+<c:smooth val="0"/></c:ser>`).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<c:roundedCorners val="0"/>
+<c:chart>
+<c:title>${texteRiche(g.titre, 1400)}<c:overlay val="0"/></c:title>
+<c:autoTitleDeleted val="0"/>
+<c:plotArea><c:layout/>
+<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}<c:axId val="700001"/><c:axId val="700002"/></c:scatterChart>
+<c:valAx><c:axId val="700001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>
+<c:numFmt formatCode="dd/mm" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>
+<c:crossAx val="700002"/><c:crosses val="autoZero"/><c:crossBetween val="midCat"/><c:majorUnit val="1"/></c:valAx>
+<c:valAx><c:axId val="700002"/><c:scaling><c:orientation val="minMax"/>${g.fmt === "0%" ? '<c:max val="1"/><c:min val="0"/>' : ""}</c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>
+<c:title>${texteRiche(g.unite, 1000)}<c:overlay val="0"/></c:title>
+<c:numFmt formatCode="${g.fmt}" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>
+<c:crossAx val="700001"/><c:crosses val="min"/><c:crossBetween val="midCat"/></c:valAx>
+</c:plotArea>
+<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>
+<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/>
+</c:chart>
+</c:chartSpace>`;
+}
+
+function dessinBilan(nJours){
+  const r0 = nJours + 5;
+  const ancres = GRAPHIQUES_BILAN.map((g, i) => {
+    const c0 = i * 8;
+    return `<xdr:twoCellAnchor>
+<xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+<xdr:to><xdr:col>${c0 + 7}</xdr:col><xdr:colOff>400000</xdr:colOff><xdr:row>${r0 + 20}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="${xmlEsc(g.titre)}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic>
+</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${ancres}</xdr:wsDr>`;
+}
+
+function fichiersXlsx(feeds){
+  const n = Math.max(feeds.length, 1);
+  const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const PR = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const f = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/drawings/drawing2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
+<Override PartName="/xl/charts/chartConfort.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>
+<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/drawings/drawing3.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
+${GRAPHIQUES_BILAN.map((g, i) => `<Override PartName="/xl/charts/chartBilan${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join("\n")}
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>
+${GRAPHIQUES.map((g, i) => `<Override PartName="/xl/charts/chart${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join("\n")}
+</Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}">
+<bookViews><workbookView activeTab="1"/></bookViews>
+<sheets><sheet name="Mesures" sheetId="1" r:id="rId1"/><sheet name="Courbes" sheetId="2" r:id="rId2"/><sheet name="Confort" sheetId="3" r:id="rId4"/><sheet name="Bilan journalier" sheetId="4" r:id="rId5"/></sheets>
+</workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}">
+<Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="${R}/worksheet" Target="worksheets/sheet2.xml"/>
+<Relationship Id="rId3" Type="${R}/styles" Target="styles.xml"/>
+<Relationship Id="rId4" Type="${R}/worksheet" Target="worksheets/sheet3.xml"/>
+<Relationship Id="rId5" Type="${R}/worksheet" Target="worksheets/sheet4.xml"/>
+</Relationships>`,
+    "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="4"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm:ss"/><numFmt numFmtId="165" formatCode="0.0"/><numFmt numFmtId="166" formatCode="0.0%"/><numFmt numFmtId="167" formatCode="dd/mm/yyyy"/></numFmts>
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFE2EFDA"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`,
+    "xl/worksheets/sheet1.xml": feuilleMesures(feeds),
+    "xl/worksheets/sheet2.xml": feuilleCourbes(),
+    "xl/worksheets/_rels/sheet2.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
+    "xl/drawings/drawing1.xml": dessin(),
+    "xl/worksheets/sheet3.xml": feuilleConfort(feeds),
+    "xl/worksheets/_rels/sheet3.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/drawing" Target="../drawings/drawing2.xml"/></Relationships>`,
+    "xl/drawings/drawing2.xml": dessinConfort(),
+    "xl/drawings/_rels/drawing2.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/chart" Target="../charts/chartConfort.xml"/></Relationships>`,
+    "xl/charts/chartConfort.xml": graphiqueConfort(feeds),
+    "xl/worksheets/sheet4.xml": feuilleBilan(feeds),
+    "xl/worksheets/_rels/sheet4.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/drawing" Target="../drawings/drawing3.xml"/></Relationships>`,
+    "xl/drawings/drawing3.xml": dessinBilan(joursBilan(feeds).length),
+    "xl/drawings/_rels/drawing3.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}">${GRAPHIQUES_BILAN.map((g, i) => `<Relationship Id="rId${i + 1}" Type="${R}/chart" Target="../charts/chartBilan${i + 1}.xml"/>`).join("")}</Relationships>`,
+    "xl/drawings/_rels/drawing1.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PR}">${GRAPHIQUES.map((g, i) => `<Relationship Id="rId${i + 1}" Type="${R}/chart" Target="../charts/chart${i + 1}.xml"/>`).join("")}</Relationships>`,
+  };
+  GRAPHIQUES.forEach((g, i) => f[`xl/charts/chart${i + 1}.xml`] = graphique(g, n));
+  const nJours = joursBilan(feeds).length;
+  GRAPHIQUES_BILAN.forEach((g, i) => f[`xl/charts/chartBilan${i + 1}.xml`] = graphiqueBilan(g, nJours));
+  return f;
+}
+
+// Archive ZIP sans compression (format « store »), suffisant pour un .xlsx
+const TABLE_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b){ let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = TABLE_CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+function zip(fichiers){
+  const enc = new TextEncoder(), morceaux = [], central = [];
+  let pos = 0;
+  for (const [nom, contenu] of Object.entries(fichiers)){
+    const n = enc.encode(nom), d = enc.encode(contenu), crc = crc32(d);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true);
+    h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true); h.setUint16(28, 0, true);
+    morceaux.push(new Uint8Array(h.buffer), n, d);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true);
+    c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, n.length, true);
+    c.setUint32(42, pos, true);
+    central.push(new Uint8Array(c.buffer), n);
+    pos += 30 + n.length + d.length;
+  }
+  const tailleCentral = central.reduce((s, b) => s + b.length, 0);
+  const fin = new DataView(new ArrayBuffer(22));
+  const nb = Object.keys(fichiers).length;
+  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, nb, true); fin.setUint16(10, nb, true);
+  fin.setUint32(12, tailleCentral, true); fin.setUint32(16, pos, true);
+  return new Blob([...morceaux, ...central, new Uint8Array(fin.buffer)],
+    {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+
+async function recupererPourExport(jours){
+  if (!CANAL_THINGSPEAK) return demo.slice();
+  let url = `https://api.thingspeak.com/channels/${CANAL_THINGSPEAK}/feeds.json?results=8000`;
+  if (jours == 1)  url += "&days=1";
+  if (jours == 7)  url += "&days=7&average=10";
+  if (jours == 30) url += "&days=30&average=60";
+  if (CLE_LECTURE) url += `&api_key=${CLE_LECTURE}`;
+  const r = await fetch(url, {cache:"no-store"});
+  if (!r.ok) throw new Error("ThingSpeak " + r.status);
+  return ((await r.json()).feeds || []).filter(f => f.created_at);
+}
+
+document.getElementById("btnExport").addEventListener("click", async () => {
+  const bouton = document.getElementById("btnExport"), etat = document.getElementById("etatExport");
+  const jours = +document.getElementById("periode").value;
+  bouton.disabled = true; etat.textContent = "Récupération des mesures…";
+  try{
+    const feeds = await recupererPourExport(jours);
+    if (!feeds.length){ etat.textContent = "Aucune mesure sur cette période."; return; }
+    const blob = zip(fichiersXlsx(feeds));
+    const a = document.createElement("a");
+    const jour = new Date().toISOString().slice(0, 10);
+    a.href = URL.createObjectURL(blob);
+    a.download = `qualite_air_${jour}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    etat.textContent = `${feeds.length} mesures exportées.`;
+  } catch(e){
+    etat.textContent = "Export impossible : ThingSpeak ne répond pas.";
+  } finally {
+    bouton.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
